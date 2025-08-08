@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8" />
+    <title>Plastik Kirliliği Haritası</title>
+    <style>
+        body { font-family: Arial, sans-serif; text-align: center; margin: 20px; }
+        #map { height: 500px; width: 100%; margin-top: 20px; }
+        #preview { max-width: 300px; margin-top: 10px; }
+        #result { font-size: 18px; margin-top: 10px; }
+    </style>
+
+    <!-- Leaflet CSS -->
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet/dist/leaflet.css"
+    />
+</head>
+<body>
+    <h1>🌍 Plastik Kirliliği Tespit ve Haritalama</h1>
+
+    <input type="file" id="fileInput" accept="image/*" />
+    <br />
+    <img id="preview" alt="Seçilen fotoğraf" />
+    <p id="result"></p>
+    <div id="map"></div>
+
+    <!-- TensorFlow.js & Teachable Machine -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.9.0"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8.4/dist/teachablemachine-image.min.js"></script>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+    <script>
+      const URL = "https://teachablemachine.withgoogle.com/models/BDC_7bfLc/"; // Kendi model linkini buraya yapıştır
+
+      let model, map;
+
+      async function init() {
+        try {
+          model = await tmImage.load(URL + "model.json", URL + "metadata.json");
+          console.log("Model başarıyla yüklendi.");
+        } catch (e) {
+          console.error("Model yüklenirken hata:", e);
+          alert("Model yüklenemedi. Linki doğru yapıştırdığından emin ol.");
+          return;
+        }
+
+        // Haritayı başlat
+        map = L.map("map").setView([39.0, 35.0], 5);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 19,
+        }).addTo(map);
+
+        document.getElementById("fileInput").addEventListener("change", async (event) => {
+          let file = event.target.files[0];
+          if (!file) return;
+
+          // Fotoğrafı göster
+          let imgPreview = document.getElementById("preview");
+          imgPreview.src = window.URL.createObjectURL(file);
+
+          // Fotoğrafı tahmin için hazırla
+          const imgForPrediction = document.createElement("img");
+          imgForPrediction.src = window.URL.createObjectURL(file);
+          await imgForPrediction.decode();
+
+          // Tahmin yap
+          const predictions = await model.predict(imgForPrediction);
+          let highest = predictions.reduce((a, b) => (a.probability > b.probability ? a : b));
+
+          // Sonucu göster
+          document.getElementById("result").innerText = `Tahmin: ${highest.className} - ${(highest.probability * 100).toFixed(2)}%`;
+
+          // Konum al
+          if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+              (pos) => {
+                let lat = pos.coords.latitude;
+                let lng = pos.coords.longitude;
+
+                // Haritaya işaret koy
+                L.marker([lat, lng])
+                  .addTo(map)
+                  .bindPopup(`📷 ${highest.className} - ${(highest.probability * 100).toFixed(1)}%`)
+                  .openPopup();
+
+                // Haritayı konuma yakınlaştır
+                map.setView([lat, lng], 12);
+              },
+              (err) => {
+                alert("Konum alınamadı: " + err.message);
+              }
+            );
+          } else {
+            alert("Tarayıcınız konum hizmetlerini desteklemiyor.");
+          }
+        });
+      }
+
+      init();
+    </script>
+</body>
+</html>
